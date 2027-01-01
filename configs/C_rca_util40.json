@@ -1,0 +1,14 @@
+{
+  "DESIGN_NAME": "alu_8bit_rca",
+  "VERILOG_FILES": [
+    "dir::src/alu_8bit_rca.v"
+  ],
+  "CLOCK_PORT": "clk",
+  "CLOCK_PERIOD": 20,
+  "FP_SIZING": "relative",
+  "PL_TARGET_DENSITY_PCT": 80,
+  "ROUTING_CORES": 4,
+  "PNR_SDC_FILE": "dir::constraints/alu_20ns.sdc",
+  "SIGNOFF_SDC_FILE": "dir::constraints/alu_20ns.sdc",
+  "FP_CORE_UTIL": 40
+}

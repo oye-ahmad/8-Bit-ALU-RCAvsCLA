@@ -1,0 +1,10 @@
+# LibreLane run folders
+runs/
+
+# Simulation output
+*.vcd
+*.vvp
+alu_sim
+sim_*
+
+__pycache__/

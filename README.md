@@ -48,10 +48,32 @@ The surprise was that the RCA beat the CLA on speed, area and power under the de
 
 | Path | Contents |
 |---|---|
-| `README.md` | This document |
+| `src/alu_8bit_rca.v` | ALU with the ripple-carry adder. Top module `alu_8bit_rca` |
+| `src/alu_8bit_cla.v` | ALU with the carry-lookahead adder. Top module `alu_8bit_cla` |
+| `tb/tb_alu_rca.v`, `tb/tb_alu_cla.v` | Directed self-checking testbenches, one per version |
+| `tb/tb_alu_full.v` | Exhaustive testbench for either version, RTL or netlist |
+| `tb/tb_power.v` | Random stimulus for the activity-based power estimate |
+| `constraints/` | SDC timing constraints for 10, 20 and 40 ns clocks |
+| `configs/` | LibreLane configuration for each run, listed below |
+| `scripts/run_one.sh` | Runs LibreLane on one configuration |
+| `scripts/summarize.py` | Prints the metrics used in the tables below from a finished run |
+| `sta/` | Post-route timing and power analysis with OpenSTA |
+| `results/C_rca_util60/` | Final layout (`alu_8bit_rca.gds`) and its LibreLane `metrics.csv` |
 | `docs/images/` | Diagrams, simulation screenshots and layout pictures |
 
-> **Note:** the Verilog sources, testbenches and LibreLane configuration files are not in the repository yet.
+Each file in `configs/` is one run:
+
+| Configuration | Design | Clock | Floorplan | Synthesis | Used in |
+|---|---|---|---|---|---|
+| `A_rca_20ns` | RCA | 20 ns | Fixed 7807 µm² core | `AREA 0` | Experiments A and B |
+| `A_cla_20ns` | CLA | 20 ns | Fixed 7807 µm² core | `AREA 0` | Experiment A |
+| `S_rca_delay0` | RCA | 20 ns | Fixed 7807 µm² core | `DELAY 0` | Experiment A, speed-focused |
+| `S_cla_delay0` | CLA | 20 ns | Fixed 7807 µm² core | `DELAY 0` | Experiment A, speed-focused |
+| `B_rca_10ns` | RCA | 10 ns | Fixed 7807 µm² core | `AREA 0` | Experiment B |
+| `B_rca_40ns` | RCA | 40 ns | Fixed 7807 µm² core | `AREA 0` | Experiment B |
+| `C_rca_util40` | RCA | 20 ns | 40% utilization | `AREA 0` | Experiment C |
+| `C_rca_util50` | RCA | 20 ns | 50% utilization | `AREA 0` | Experiment C |
+| `C_rca_util60` | RCA | 20 ns | 60% utilization | `AREA 0` | Experiment C, **final design** |
 
 ## What the ALU does
 
@@ -121,6 +143,8 @@ The exhaustive test was run on the RTL, the synthesized netlist and the routed n
 ### Directed test output
 
 ![Simulation output with all tests passed](docs/images/simulation_pass.png)
+
+*Captured before the files were renamed: `alu_8bit.v` and `tb_alu_8bit.v` are identical to `src/alu_8bit_rca.v` and `tb/tb_alu_rca.v`.*
 
 `ZCNV` lists the four flags in that order. Three lines worth reading, in hexadecimal:
 
@@ -303,27 +327,86 @@ Constraints: 2 ns input and output delay, 0.2 ns clock uncertainty, 0.1 ns input
 
 ## How to run
 
-These commands need the source files, which are not in the repository yet (see [Repository contents](#repository-contents)).
+Run every command from the repository root.
 
-Simulate the RCA version and open the waveform:
+### Simulation
+
+This needs only Icarus Verilog, plus GTKWave to view waveforms.
+
+Directed test, RCA version:
 
 ```bash
-iverilog -o alu_sim src/alu_8bit.v src/tb_alu_8bit.v
-vvp alu_sim
+iverilog -g2012 -o sim_rca src/alu_8bit_rca.v tb/tb_alu_rca.v
+vvp sim_rca
 gtkwave alu_wave.vcd
 ```
 
-Run the full RTL-to-GDSII flow from inside the LibreLane Nix shell:
+Directed test, CLA version:
 
 ```bash
-librelane config.json
+iverilog -g2012 -o sim_cla src/alu_8bit_cla.v tb/tb_alu_cla.v
+vvp sim_cla
+```
+
+Both directed tests write `alu_wave.vcd`, so the second run replaces the first one's waveform. Each prints 13 `PASS` lines and then `ALL TESTS PASSED`.
+
+Exhaustive test, with the design chosen by `-DDUT`:
+
+```bash
+iverilog -g2012 -DDUT=alu_8bit_rca -o sim_full_rca src/alu_8bit_rca.v tb/tb_alu_full.v
+vvp sim_full_rca
+
+iverilog -g2012 -DDUT=alu_8bit_cla -o sim_full_cla src/alu_8bit_cla.v tb/tb_alu_full.v
+vvp sim_full_cla
+```
+
+Each ends with:
+
+```text
+checks=524301 errors=0 -> ALL TESTS PASSED
+```
+
+That is the 524,288 input combinations plus 13 latency, reset and enable checks.
+
+### RTL to GDSII
+
+This needs [LibreLane](https://github.com/librelane/librelane) installed through Nix, with the SKY130 PDK. The script expects the LibreLane checkout in `~/librelane`; set `LIBRELANE_DIR` if yours is elsewhere.
+
+```bash
+scripts/run_one.sh C_rca_util60
+```
+
+Replace `C_rca_util60` with any configuration name from `configs/`. Results go to `runs/<name>/`, with the layout in `runs/<name>/final/gds/`.
+
+If you are already inside the LibreLane Nix shell, this does the same:
+
+```bash
+librelane --run-tag C_rca_util60 --design-dir . configs/C_rca_util60.json
+```
+
+Print the metrics of a finished run:
+
+```bash
+python3 scripts/summarize.py runs/C_rca_util60
+```
+
+Repeat the post-route timing and power analysis at the typical corner:
+
+```bash
+sta/run_sta.sh runs/C_rca_util60 alu_8bit_rca tt_025C_1v80
+```
+
+Open the final layout without running the flow:
+
+```bash
+klayout results/C_rca_util60/alu_8bit_rca.gds
 ```
 
 ## Limitations
 
 - Power is an estimate based on the tool's default switching activity. With random inputs the final design rises to 290.7 µW.
 - Maximum frequency is calculated by timing analysis, not measured on silicon.
-- Each configuration was run once, so small differences can come from tool heuristics.
+- Each configuration was run once, except the final design, which gave identical metrics when repeated from this repository. Across configurations, small differences can come from tool heuristics.
 - LVS compares connections between standard cells and treats each cell as a black box.
 - I/O delays and loads are assumptions.
 - This is a core-only educational layout with no pad ring. It is not ready for fabrication.
